@@ -32,12 +32,12 @@ public class Vocos: Module {
 // pre-trained models
 
 public extension Vocos {
-    static func fromPretrained(repoId: String) async throws -> Vocos {
+    static func fromPretrained(repoId: String, filterbankURL: URL? = nil) async throws -> Vocos {
         let modelDirectoryURL = try await Hub.snapshot(from: repoId, matching: ["*.safetensors", "*.json", "*.yaml"])
-        return try fromPretrained(modelDirectoryURL: modelDirectoryURL)
+        return try fromPretrained(modelDirectoryURL: modelDirectoryURL, filterbankURL: filterbankURL)
     }
 
-    static func fromPretrained(modelDirectoryURL: URL) throws -> Vocos {
+    static func fromPretrained(modelDirectoryURL: URL, filterbankURL: URL? = nil) throws -> Vocos {
         let modelURL = modelDirectoryURL.appendingPathComponent("model.safetensors")
         var modelWeights = try loadArrays(url: modelURL)
         for key in modelWeights.keys where key.hasSuffix("dwconv.weight") || key.hasSuffix("embed.weight") {
@@ -55,12 +55,11 @@ public extension Vocos {
         let filterbank: MLXArray
         if let filterbankWeights = modelWeights.removeValue(forKey: "feature_extractor.filterbank") {
             filterbank = filterbankWeights
+        } else if let filterbankURL,
+                  FileManager.default.fileExists(atPath: filterbankURL.path) {
+            filterbank = try MLX.loadArray(url: filterbankURL)
         } else {
-            let fallbackURL =
-                Bundle.module.url(forResource: "mel_filters", withExtension: "npy")
-                ?? URL(fileURLWithPath: #filePath)
-                    .deletingLastPathComponent()
-                    .appendingPathComponent("Resources/mel_filters.npy")
+            let fallbackURL = modelDirectoryURL.appendingPathComponent("mel_filters.npy")
             guard FileManager.default.fileExists(atPath: fallbackURL.path) else {
                 throw VocosError.unableToLoadModel
             }
